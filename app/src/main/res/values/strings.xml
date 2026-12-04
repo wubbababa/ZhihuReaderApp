@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">知乎PC阅读版</string>
+    <string name="action_back">后退</string>
+    <string name="action_forward">前进</string>
+    <string name="action_home">首页</string>
+    <string name="action_refresh">刷新</string>
+    <string name="action_optimize_on">排版优化: 开</string>
+    <string name="action_optimize_off">排版优化: 关</string>
+</resources>
