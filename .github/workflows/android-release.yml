@@ -1,4 +1,4 @@
-name: Android Release
+name: Android Debug
 
 on:
   push:
@@ -27,24 +27,24 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build release APK
-        run: gradle assembleRelease --stacktrace --no-daemon
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace --no-daemon
 
       - name: List APKs
-        run: ls -lh app/build/outputs/apk/release/ || true
+        run: ls -lh app/build/outputs/apk/debug/ || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZhihuReaderApp-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: ZhihuReaderApp-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
 
       - name: Create / update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
           echo "APK=$APK"
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF#refs/tags/}"
@@ -53,7 +53,8 @@ jobs:
           fi
           echo "TAG=$TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete-asset "$TAG" "app-release-unsigned.apk" -y || true
             gh release upload "$TAG" "$APK" --clobber
           else
-            gh release create "$TAG" "$APK" --title "$TAG" --notes "ZhihuReaderApp $TAG - 自动编译的 release APK"
+            gh release create "$TAG" "$APK" --title "$TAG" --notes "ZhihuReaderApp $TAG - 自动编译的 debug APK，可直接安装"
           fi
