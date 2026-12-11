@@ -10,13 +10,22 @@ object ZhihuOptimizer {
     const val ZHIHU_HOME_URL = "https://www.zhihu.com/"
 
     /**
-     * 注入移动端自适应 Viewport 与 CSS 排版优化脚本，
-     * 同时监听 DOM 变化以适配知乎单页应用（SPA）动态加载内容。
+     * 注入移动端自适应 Viewport 与 CSS 排版优化脚本。
+     *
+     * 知乎是单页应用（SPA）：从首页点进问题详情、打开评论区都是前端路由
+     * 跳转，不会触发整页加载，WebView 的 onPageFinished 也不会再回调。
+     * 因此脚本内部要自保：
+     * 1. hook history.pushState/replaceState + popstate，路由变化后重新
+     *    确保 viewport 与样式都在；
+     * 2. MutationObserver 发现样式节点被 React 重渲染清掉时立即补回；
+     * 3. CSS 除已知类名外大量使用 [class*="..."] 子串选择器，
+     *    知乎改类名后缀时仍能匹配详情页与评论区。
      */
     fun getInjectionScript(enableOptimization: Boolean): String {
         if (!enableOptimization) {
             return """
                 (function() {
+                    window.__zhihuOptEnabled = false;
                     var style = document.getElementById('zhihu-mobile-opt-style');
                     if (style) style.remove();
                     var vp = document.getElementById('zhihu-mobile-opt-viewport');
@@ -31,6 +40,10 @@ object ZhihuOptimizer {
                 overflow-x: hidden !important;
                 -webkit-text-size-adjust: 100% !important;
             }
+            img, video, iframe {
+                max-width: 100% !important;
+                height: auto !important;
+            }
             .GlobalSideBar,
             .Question-sideColumn,
             .SearchSideBar,
@@ -41,7 +54,9 @@ object ZhihuOptimizer {
             .CornerButtons,
             .AppHeader-profileEntry + div,
             .Footer,
-            .Topstory-ads {
+            .Topstory-ads,
+            [class*="sideColumn"],
+            [class*="SideBar"] {
                 display: none !important;
             }
             .AppHeader {
@@ -66,7 +81,9 @@ object ZhihuOptimizer {
             .Profile-main,
             .Collections-main,
             .Post-Main,
-            .Post-content {
+            .Post-content,
+            [class*="Question-main"],
+            [class*="Topstory-container"] {
                 width: 100% !important;
                 max-width: 100vw !important;
                 min-width: 0 !important;
@@ -83,7 +100,10 @@ object ZhihuOptimizer {
             .QuestionHeader-content,
             .QuestionHeader-footer-inner,
             .Post-Header,
-            .Post-RichTextContainer {
+            .Post-RichTextContainer,
+            [class*="mainColumn"],
+            [class*="QuestionHeader-content"],
+            [class*="QuestionHeader-main"] {
                 width: 100% !important;
                 max-width: 100% !important;
                 min-width: 0 !important;
@@ -92,17 +112,41 @@ object ZhihuOptimizer {
                 box-sizing: border-box !important;
                 margin-right: 0 !important;
             }
-            .QuestionHeader-side {
+            .QuestionHeader-side,
+            [class*="QuestionHeader-side"] {
                 display: none !important;
             }
             .QuestionHeader-title,
-            .Post-Title {
+            .Post-Title,
+            [class*="QuestionHeader-title"] {
                 font-size: 20px !important;
                 line-height: 1.4 !important;
                 word-break: break-word !important;
             }
+            .QuestionAnswers-answers,
+            .List,
+            .List-item,
+            .AnswerItem,
+            .ContentItem,
+            .Card,
+            [class*="AnswerItem"],
+            [class*="List-item"],
+            [class*="ContentItem"] {
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+                box-sizing: border-box !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+            }
+            .Card {
+                border-radius: 0 !important;
+                margin-bottom: 8px !important;
+            }
             .RichText,
-            .RichContent-inner {
+            .RichContent-inner,
+            .AnswerItem .RichText,
+            [class*="RichContent-inner"] {
                 font-size: 16px !important;
                 line-height: 1.7 !important;
                 word-break: break-word !important;
@@ -127,40 +171,112 @@ object ZhihuOptimizer {
                 max-width: 100% !important;
                 overflow-x: auto !important;
             }
+            .AuthorInfo {
+                flex-wrap: wrap !important;
+            }
             .ContentItem-actions {
                 flex-wrap: wrap !important;
                 gap: 6px !important;
                 padding: 8px 0 !important;
             }
+            .Comments-container,
+            .Comments,
+            .CommentListV2,
+            [class*="Comments-container"],
+            [class*="CommentList"] {
+                width: 100% !important;
+                max-width: 100vw !important;
+                min-width: 0 !important;
+                box-sizing: border-box !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+                padding-left: 0 !important;
+                padding-right: 0 !important;
+            }
+            .CommentItem,
+            .CommentItemV2,
+            [class*="CommentItem"] {
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+                box-sizing: border-box !important;
+                padding-left: 12px !important;
+                padding-right: 12px !important;
+            }
+            .CommentItem .RichText,
+            [class*="CommentItem"] .RichText {
+                font-size: 15px !important;
+                line-height: 1.65 !important;
+                word-break: break-word !important;
+                overflow-wrap: break-word !important;
+            }
+            .Comments-footer,
+            .CommentEditor,
+            [class*="Comments-footer"],
+            [class*="CommentEditor"] {
+                width: 100% !important;
+                max-width: 100% !important;
+                box-sizing: border-box !important;
+                left: 0 !important;
+                right: 0 !important;
+            }
+            .Comments-footer textarea,
+            .CommentEditor textarea,
+            [class*="CommentEditor"] textarea {
+                width: 100% !important;
+                max-width: 100% !important;
+                box-sizing: border-box !important;
+                font-size: 16px !important;
+            }
+            .Modal-wrapper,
+            .Modal {
+                width: 100vw !important;
+                max-width: 100vw !important;
+                box-sizing: border-box !important;
+            }
             .Modal-inner {
                 width: 94vw !important;
                 max-width: 94vw !important;
                 max-height: 85vh !important;
+                box-sizing: border-box !important;
             }
         """.trimIndent().replace("\n", " ").replace("'", "\\'")
 
         return """
             (function() {
-                var vp = document.getElementById('zhihu-mobile-opt-viewport');
-                if (!vp) {
-                    var existingVp = document.querySelector('meta[name="viewport"]');
-                    if (existingVp) {
-                        existingVp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes');
-                    } else {
-                        vp = document.createElement('meta');
-                        vp.id = 'zhihu-mobile-opt-viewport';
-                        vp.name = 'viewport';
-                        vp.content = 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes';
-                        document.head.appendChild(vp);
-                    }
-                }
+                window.__zhihuOptEnabled = true;
 
-                var style = document.getElementById('zhihu-mobile-opt-style');
-                if (!style) {
-                    style = document.createElement('style');
-                    style.id = 'zhihu-mobile-opt-style';
-                    style.textContent = '$css';
-                    document.head.appendChild(style);
+                function ensureOptimization() {
+                    if (!window.__zhihuOptEnabled) return;
+                    if (!document.head) return;
+
+                    var vp = document.getElementById('zhihu-mobile-opt-viewport');
+                    if (!vp) {
+                        var existingVp = document.querySelector('meta[name="viewport"]');
+                        if (existingVp) {
+                            existingVp.id = 'zhihu-mobile-opt-viewport';
+                            vp = existingVp;
+                        } else {
+                            vp = document.createElement('meta');
+                            vp.id = 'zhihu-mobile-opt-viewport';
+                            vp.name = 'viewport';
+                            document.head.appendChild(vp);
+                        }
+                    }
+                    var want = 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes';
+                    if (vp.getAttribute('content') !== want) {
+                        vp.setAttribute('content', want);
+                    }
+
+                    var style = document.getElementById('zhihu-mobile-opt-style');
+                    if (!style) {
+                        style = document.createElement('style');
+                        style.id = 'zhihu-mobile-opt-style';
+                        document.head.appendChild(style);
+                    }
+                    if (style.textContent !== '$css') {
+                        style.textContent = '$css';
+                    }
                 }
 
                 function dismissAutoLoginModal() {
@@ -172,14 +288,46 @@ object ZhihuOptimizer {
                         window.__zhihuAutoLoginDismissed = true;
                     }
                 }
+
+                ensureOptimization();
                 dismissAutoLoginModal();
 
                 if (!window.__zhihuObserverInstalled) {
                     window.__zhihuObserverInstalled = true;
+
+                    var scheduled = false;
+                    function scheduleEnsure() {
+                        if (scheduled) return;
+                        scheduled = true;
+                        setTimeout(function() {
+                            scheduled = false;
+                            ensureOptimization();
+                            dismissAutoLoginModal();
+                        }, 200);
+                    }
+
                     var observer = new MutationObserver(function() {
-                        dismissAutoLoginModal();
+                        if (!window.__zhihuOptEnabled) return;
+                        if (!document.getElementById('zhihu-mobile-opt-style') ||
+                            !document.getElementById('zhihu-mobile-opt-viewport')) {
+                            scheduleEnsure();
+                        } else {
+                            dismissAutoLoginModal();
+                        }
                     });
-                    observer.observe(document.body, { childList: true, subtree: true });
+                    observer.observe(document.documentElement, { childList: true, subtree: true });
+
+                    ['pushState', 'replaceState'].forEach(function(name) {
+                        var original = history[name];
+                        history[name] = function() {
+                            var result = original.apply(this, arguments);
+                            scheduleEnsure();
+                            setTimeout(scheduleEnsure, 600);
+                            return result;
+                        };
+                    });
+                    window.addEventListener('popstate', scheduleEnsure);
+                    window.addEventListener('hashchange', scheduleEnsure);
                 }
             })();
         """.trimIndent()
