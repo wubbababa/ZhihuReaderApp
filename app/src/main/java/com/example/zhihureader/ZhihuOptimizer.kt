@@ -336,6 +336,68 @@ object ZhihuOptimizer {
             img[class*="Avatar"] {
                 object-fit: cover !important;
             }
+            /* ---- v1.2：顶栏标签被压成竖排、操作栏仍竖排 ----
+               通用 min-width 清零后，顶栏 flex 子项被挤压到逐字换行；
+               操作栏的按钮不是容器的直接子元素，上一版的 > * 规则没命中，
+               桌面版的 auto 外边距把每个按钮顶到单独一行。 */
+            .AppHeader-inner {
+                display: flex !important;
+                flex-wrap: nowrap !important;
+                overflow-x: auto !important;
+                align-items: center !important;
+            }
+            .AppHeader-inner > * {
+                flex: 0 0 auto !important;
+            }
+            .AppHeader-Tabs,
+            [class*="AppHeader-Tabs"] {
+                display: flex !important;
+                flex-wrap: nowrap !important;
+                overflow-x: visible !important;
+            }
+            .AppHeader-Tabs a,
+            .AppHeader-Tabs li,
+            [class*="Tabs-item"],
+            [class*="AppHeader"] a {
+                white-space: nowrap !important;
+                flex: 0 0 auto !important;
+                word-break: keep-all !important;
+            }
+            [class*="ContentItem-actions"],
+            [class*="RichContent-actions"],
+            [class*="AnswerItem-actions"] {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                justify-content: flex-start !important;
+                align-items: center !important;
+                width: 100% !important;
+                max-width: 100vw !important;
+                left: 0 !important;
+                right: 0 !important;
+            }
+            [class*="ContentItem-actions"] *,
+            [class*="RichContent-actions"] *,
+            [class*="AnswerItem-actions"] * {
+                margin-left: 0 !important;
+                float: none !important;
+            }
+            [class*="ContentItem-action"],
+            [class*="VoteButton"] {
+                position: static !important;
+                flex: 0 0 auto !important;
+                margin-right: 10px !important;
+                white-space: nowrap !important;
+            }
+            .Question-mainColumn,
+            [class*="mainColumn"] {
+                padding-left: 0 !important;
+                padding-right: 0 !important;
+            }
+            .AnswerItem,
+            [class*="AnswerItem"] {
+                padding-left: 12px !important;
+                padding-right: 12px !important;
+            }
         """.trimIndent().replace("\n", " ").replace("'", "\\'")
 
         return """
