@@ -240,6 +240,102 @@ object ZhihuOptimizer {
                 max-height: 85vh !important;
                 box-sizing: border-box !important;
             }
+            /* ---- 详情页溢出修复（真机截图定位）----
+               知乎桌面版大量容器写死 min-width / 固定宽度（如主栏 694px），
+               只改已知类名压不住未命名的外层容器，正文被顶出屏幕右侧。
+               通用规则：所有元素 min-width 清零、块级容器不许超过父宽。 */
+            body * {
+                min-width: 0 !important;
+                box-sizing: border-box !important;
+            }
+            div, section, article, main, header, footer, nav, ul, ol, li, figure {
+                max-width: 100% !important;
+            }
+            .QuestionHeader,
+            [class*="QuestionHeader"] {
+                width: 100% !important;
+                max-width: 100vw !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+            }
+            .Question-mainColumn,
+            .Topstory-mainColumn,
+            [class*="mainColumn"] {
+                flex: 1 1 auto !important;
+                flex-basis: auto !important;
+                margin-left: 0 !important;
+            }
+            .QuestionHeader-title,
+            [class*="QuestionHeader-title"] {
+                white-space: normal !important;
+                overflow: visible !important;
+                text-overflow: clip !important;
+                font-size: 20px !important;
+            }
+            .QuestionHeader-detail,
+            .QuestionRichText,
+            [class*="QuestionRichText"],
+            [class*="QuestionHeader-detail"] {
+                width: 100% !important;
+                max-width: 100% !important;
+                word-break: break-word !important;
+                overflow-wrap: break-word !important;
+            }
+            .QuestionHeader-detail figure,
+            .QuestionRichText figure,
+            [class*="VideoPlayer"],
+            [class*="video"] {
+                float: none !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+            }
+            .AppHeader-SearchBar,
+            .SearchBar {
+                display: none !important;
+            }
+            .AppHeader-Tabs,
+            [class*="AppHeader-Tabs"] {
+                flex: 1 1 auto !important;
+                overflow-x: auto !important;
+            }
+            .ContentItem-actions,
+            [class*="ContentItem-actions"] {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                justify-content: flex-start !important;
+                align-items: center !important;
+                width: 100% !important;
+            }
+            .ContentItem-actions > *,
+            [class*="ContentItem-actions"] > * {
+                margin-left: 0 !important;
+                margin-right: 12px !important;
+                flex: 0 0 auto !important;
+            }
+            .CommentEditor,
+            [class*="CommentEditor"] {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                align-items: flex-start !important;
+                gap: 8px !important;
+            }
+            .CommentEditor img,
+            [class*="CommentEditor"] img,
+            .Comments-footer img,
+            [class*="Comments-footer"] img {
+                width: 36px !important;
+                height: 36px !important;
+                max-width: 36px !important;
+                max-height: 36px !important;
+                object-fit: cover !important;
+                flex: 0 0 auto !important;
+            }
+            .Avatar,
+            img[class*="Avatar"] {
+                object-fit: cover !important;
+            }
         """.trimIndent().replace("\n", " ").replace("'", "\\'")
 
         return """
