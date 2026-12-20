@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.zhihureader"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     // 固定签名：CI 通过环境变量注入 keystore，避免每次构建用临时 debug

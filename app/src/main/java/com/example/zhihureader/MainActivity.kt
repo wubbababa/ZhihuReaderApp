@@ -80,6 +80,9 @@ class MainActivity : AppCompatActivity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 binding.progressBar.visibility = View.VISIBLE
+                // 尽早注入：viewport 要在首帧布局前生效，晚注入时
+                // WebView 已按桌面宽布局，正文会右移溢出。
+                injectOptimization()
             }
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
@@ -136,7 +139,14 @@ class MainActivity : AppCompatActivity() {
             binding.btnToggleOptimize.text = getString(
                 if (optimizeLayout) R.string.action_optimize_on else R.string.action_optimize_off
             )
-            injectOptimization()
+            if (optimizeLayout) {
+                injectOptimization()
+            } else {
+                // 优化时给 DOM 写了内联样式，只删 style 节点清不干净，
+                // 关优化直接重载，恢复纯 PC 原版面。
+                injectOptimization()
+                binding.webView.reload()
+            }
         }
     }
 

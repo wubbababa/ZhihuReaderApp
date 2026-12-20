@@ -398,11 +398,167 @@ object ZhihuOptimizer {
                 padding-left: 12px !important;
                 padding-right: 12px !important;
             }
+            /* ---- v1.3：真机截图定位（首页）----
+               正文整体右移约 1/4 屏、右边缘溢出，顶栏标签与消息/私信/
+               创作中心重叠，操作栏仍逐个竖排。上一版只改了已知类名：
+               1) 主栏的外层容器（新版三栏 grid / 左导航占位）没被压平，
+                  左栏隐藏了但占位还在，主栏被顶到右边；
+               2) 操作栏只设了 display:flex，没设 flex-direction，
+                  知乎的 column 方向仍生效；
+               3) 顶栏右侧入口区与标签区同宽叠放。
+               CSS 先兜底，JS fixLayout 再按 DOM 结构逐层压平祖先容器。 */
+            div:has(> [class*="mainColumn"]),
+            div:has(> .Topstory-container),
+            div:has(> .Question-main),
+            main:has([class*="mainColumn"]) {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100vw !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+                padding-left: 0 !important;
+                padding-right: 0 !important;
+                transform: none !important;
+            }
+            [class*="LeftNav"],
+            [class*="leftNav"],
+            [class*="AppHeader-notifications"],
+            [class*="AppHeader-messages"],
+            [class*="AppHeader-creatorEntry"] {
+                display: none !important;
+            }
+            .AppHeader-inner,
+            .AppHeader-Tabs,
+            [class*="AppHeader-Tabs"],
+            [class*="AppHeader-userInfo"] {
+                flex-direction: row !important;
+            }
+            [class*="AppHeader-userInfo"] {
+                display: flex !important;
+                align-items: center !important;
+                margin-left: auto !important;
+                flex: 0 0 auto !important;
+            }
+            [class*="ContentItem-actions"],
+            [class*="RichContent-actions"],
+            [class*="AnswerItem-actions"] {
+                flex-direction: row !important;
+            }
+            .Card,
+            .ContentItem,
+            [class*="ContentItem"] {
+                padding-left: 12px !important;
+                padding-right: 12px !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+                transform: none !important;
+                left: auto !important;
+            }
+            .RichContent,
+            .RichText,
+            [class*="RichContent"] {
+                margin-left: 0 !important;
+                max-width: 100% !important;
+            }
         """.trimIndent().replace("\n", " ").replace("'", "\\'")
 
         return """
             (function() {
                 window.__zhihuOptEnabled = true;
+
+                function setImp(el, prop, value) {
+                    if (el && el.style && el.style.getPropertyValue(prop) !== value) {
+                        el.style.setProperty(prop, value, 'important');
+                    }
+                }
+
+                // 按 DOM 结构压平主栏的全部祖先容器：新版首页是三栏布局，
+                // 左导航隐藏后占位仍在，只改已知类名压不住未命名的外层
+                // grid/flex 容器，正文会被整体顶到屏幕右侧并溢出。
+                function flattenAncestors(el) {
+                    var node = el;
+                    while (node && node !== document.body && node.nodeType === 1) {
+                        setImp(node, 'display', 'block');
+                        setImp(node, 'width', '100%');
+                        setImp(node, 'max-width', '100vw');
+                        setImp(node, 'min-width', '0');
+                        setImp(node, 'margin-left', '0');
+                        setImp(node, 'margin-right', '0');
+                        setImp(node, 'padding-left', '0');
+                        setImp(node, 'padding-right', '0');
+                        setImp(node, 'float', 'none');
+                        setImp(node, 'transform', 'none');
+                        setImp(node, 'left', 'auto');
+                        setImp(node, 'right', 'auto');
+                        node = node.parentElement;
+                    }
+                }
+
+                function fixLayout() {
+                    if (!document.body) return;
+                    setImp(document.documentElement, 'overflow-x', 'hidden');
+                    setImp(document.body, 'overflow-x', 'hidden');
+                    setImp(document.body, 'width', '100%');
+                    setImp(document.body, 'margin-left', '0');
+                    setImp(document.body, 'margin-right', '0');
+
+                    var sidebars = document.querySelectorAll(
+                        '[class*="SideBar"], [class*="sideColumn"], ' +
+                        '[class*="LeftNav"], [class*="leftNav"], ' +
+                        '.QuestionHeader-side, [class*="QuestionHeader-side"]');
+                    for (var i = 0; i < sidebars.length; i++) {
+                        setImp(sidebars[i], 'display', 'none');
+                    }
+
+                    var mains = document.querySelectorAll(
+                        '.Topstory-mainColumn, .Question-mainColumn, ' +
+                        '[class*="mainColumn"], .Post-Main, .SearchMain, ' +
+                        '.Profile-mainColumn, .Collections-main');
+                    for (var j = 0; j < mains.length; j++) {
+                        flattenAncestors(mains[j]);
+                    }
+                    var qHeader = document.querySelector(
+                        '.QuestionHeader, [class*="QuestionHeader-content"]');
+                    if (qHeader) flattenAncestors(qHeader);
+
+                    // 操作栏：强制横排换行，清掉把按钮顶到右侧的 auto 边距
+                    var actionBars = document.querySelectorAll(
+                        '[class*="ContentItem-actions"], ' +
+                        '[class*="RichContent-actions"], ' +
+                        '[class*="AnswerItem-actions"]');
+                    for (var k = 0; k < actionBars.length; k++) {
+                        var bar = actionBars[k];
+                        setImp(bar, 'display', 'flex');
+                        setImp(bar, 'flex-direction', 'row');
+                        setImp(bar, 'flex-wrap', 'wrap');
+                        setImp(bar, 'justify-content', 'flex-start');
+                        setImp(bar, 'align-items', 'center');
+                        setImp(bar, 'width', '100%');
+                        setImp(bar, 'max-width', '100%');
+                        setImp(bar, 'margin-left', '0');
+                        setImp(bar, 'padding-left', '0');
+                        setImp(bar, 'padding-right', '0');
+                        for (var m = 0; m < bar.children.length; m++) {
+                            setImp(bar.children[m], 'margin-left', '0');
+                            setImp(bar.children[m], 'margin-right', '12px');
+                            setImp(bar.children[m], 'flex', '0 0 auto');
+                            setImp(bar.children[m], 'float', 'none');
+                        }
+                    }
+
+                    // 顶栏：只留头像，消息/私信/创作中心与标签重叠，隐藏
+                    var userInfo = document.querySelector(
+                        '[class*="AppHeader-userInfo"]');
+                    if (userInfo && userInfo.children.length > 1) {
+                        for (var n = 0; n < userInfo.children.length - 1; n++) {
+                            setImp(userInfo.children[n], 'display', 'none');
+                        }
+                        setImp(userInfo, 'display', 'flex');
+                        setImp(userInfo, 'flex-direction', 'row');
+                        setImp(userInfo, 'margin-left', 'auto');
+                        setImp(userInfo, 'flex', '0 0 auto');
+                    }
+                }
 
                 function ensureOptimization() {
                     if (!window.__zhihuOptEnabled) return;
@@ -435,6 +591,7 @@ object ZhihuOptimizer {
                     if (style.textContent !== '$css') {
                         style.textContent = '$css';
                     }
+                    fixLayout();
                 }
 
                 function dismissAutoLoginModal() {
@@ -466,12 +623,11 @@ object ZhihuOptimizer {
 
                     var observer = new MutationObserver(function() {
                         if (!window.__zhihuOptEnabled) return;
-                        if (!document.getElementById('zhihu-mobile-opt-style') ||
-                            !document.getElementById('zhihu-mobile-opt-viewport')) {
-                            scheduleEnsure();
-                        } else {
-                            dismissAutoLoginModal();
-                        }
+                        // SPA 路由跳转与 React 重渲染都会换掉 DOM 节点，
+                        // 内联的压平样式随之丢失，必须每次 DOM 变化后补。
+                        // scheduleEnsure 有 200ms 节流，fixLayout 只改
+                        // 不一致的属性，不会自激循环。
+                        scheduleEnsure();
                     });
                     observer.observe(document.documentElement, { childList: true, subtree: true });
 

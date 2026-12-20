@@ -72,7 +72,8 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF#refs/tags/}"
           else
-            TAG="v1.0"
+            VERSION=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -n1 | cut -d'"' -f2)
+            TAG="v${VERSION}"
           fi
           echo "TAG=$TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
