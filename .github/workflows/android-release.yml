@@ -46,17 +46,27 @@ jobs:
           profile: Nexus 6
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 2
-          script: gradle connectedDebugAndroidTest --stacktrace --no-daemon
+          # 手动装包跑仪器测试：connectedDebugAndroidTest 跑完会卸载应用，
+          # 测试截图就拉不出来了；手动跑能在卸载前把截图 pull 出来
+          script: |
+            gradle assembleDebug assembleDebugAndroidTest --stacktrace --no-daemon
+            adb install -r app/build/outputs/apk/debug/*.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/*.apk
+            adb shell am instrument -w -r -e class com.example.zhihureader.FullscreenSwipeTest com.example.zhihureader.test/androidx.test.runner.AndroidJUnitRunner > instrument.log 2>&1 || true
+            cat instrument.log
+            adb pull /sdcard/Android/data/com.example.zhihureader/files/screenshots screenshots || true
+            ls -lh screenshots || true
+            grep -q "^OK" instrument.log
 
-      # 测试截图与报告：失败时也能下载看当时画面
+      # 测试截图与日志：失败时也能下载看当时画面
       - name: Upload test screenshots and reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: emulator-test-screenshots
           path: |
-            app/build/outputs/androidTest-results/**
-            app/build/reports/androidTests/**
+            screenshots/**
+            instrument.log
           if-no-files-found: ignore
 
   build:

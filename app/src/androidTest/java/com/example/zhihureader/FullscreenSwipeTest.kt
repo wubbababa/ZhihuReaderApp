@@ -92,16 +92,11 @@ class FullscreenSwipeTest {
         assertNotNull("截图失败：$name", bitmap)
         val edgesGreen = edgesArePageGreen(bitmap)
 
-        val outputDirPath = InstrumentationRegistry.getArguments()
-            .getString("additionalTestOutputDir")
-        val outputDir = if (outputDirPath != null) {
-            File(outputDirPath)
-        } else {
-            File(
-                instrumentation.targetContext.getExternalFilesDir(null),
-                "screenshots"
-            )
-        }
+        // CI 在仪器测试后用 adb pull 把这个目录拉出来上传
+        val outputDir = File(
+            instrumentation.targetContext.getExternalFilesDir(null),
+            "screenshots"
+        )
         outputDir.mkdirs()
         val scaled = Bitmap.createScaledBitmap(
             bitmap, bitmap.width / 2, bitmap.height / 2, true
@@ -114,11 +109,16 @@ class FullscreenSwipeTest {
         return edgesGreen
     }
 
-    /** 屏幕最上和最下边缘中点是否都是测试页的绿色 */
+    /**
+     * 屏幕最上和最下边缘是否都是测试页的绿色。
+     * 每条边取左/中/右三个采样点、至少两个绿才算，避免底部手势小白条、
+     * 状态栏图标正好落在采样点上误判。
+     */
     private fun edgesArePageGreen(bitmap: Bitmap): Boolean {
-        val top = bitmap.getPixel(bitmap.width / 2, 8)
-        val bottom = bitmap.getPixel(bitmap.width / 2, bitmap.height - 9)
-        return isPageGreen(top) && isPageGreen(bottom)
+        val xs = listOf(bitmap.width / 4, bitmap.width / 2, bitmap.width * 3 / 4)
+        val topGreen = xs.count { isPageGreen(bitmap.getPixel(it, 8)) }
+        val bottomGreen = xs.count { isPageGreen(bitmap.getPixel(it, bitmap.height - 9)) }
+        return topGreen >= 2 && bottomGreen >= 2
     }
 
     private fun isPageGreen(pixel: Int): Boolean {
