@@ -46,10 +46,16 @@ class FullscreenSwipeTest {
             swipe(scenario, fromYFraction = 0.7f, toYFraction = 0.3f)
             waitForBottomBar(scenario, View.GONE)
             SystemClock.sleep(500)
-            assertTrue(
-                "全屏时屏幕上下边缘应是页面绿色",
-                captureScreenshotAndCheckEdges("02-fullscreen")
-            )
+            // 首次沉浸式全屏系统会弹「Viewing full screen」教育提示盖住顶部，
+            // 点掉它（没弹时点在页面上也无害），再等它消失后验像素
+            tap(scenario, xFraction = 0.79f, yFraction = 0.27f)
+            var edgesGreen = false
+            for (attempt in 1..6) {
+                edgesGreen = captureScreenshotAndCheckEdges("02-fullscreen")
+                if (edgesGreen) break
+                SystemClock.sleep(1000)
+            }
+            assertTrue("全屏时屏幕上下边缘应是页面绿色", edgesGreen)
 
             // 手指下滑：往回看，退出全屏
             swipe(scenario, fromYFraction = 0.3f, toYFraction = 0.7f)
@@ -99,6 +105,30 @@ class FullscreenSwipeTest {
             SystemClock.sleep(16)
         }
         inject(MotionEvent.ACTION_UP, toY)
+    }
+
+    private fun tap(
+        scenario: ActivityScenario<MainActivity>,
+        xFraction: Float,
+        yFraction: Float
+    ) {
+        var width = 0
+        var height = 0
+        scenario.onActivity { activity ->
+            width = activity.window.decorView.width
+            height = activity.window.decorView.height
+        }
+        val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val downTime = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(
+                downTime, SystemClock.uptimeMillis(), action,
+                width * xFraction, height * yFraction, 0
+            )
+            uiAutomation.injectInputEvent(event, true)
+            event.recycle()
+            SystemClock.sleep(80)
+        }
     }
 
     /**
