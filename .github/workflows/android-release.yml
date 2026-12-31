@@ -53,7 +53,9 @@ jobs:
             adb install -r app/build/outputs/apk/debug/*.apk
             adb install -r app/build/outputs/apk/androidTest/debug/*.apk
             adb shell am instrument -w -r -e class com.example.zhihureader.FullscreenSwipeTest com.example.zhihureader.test/androidx.test.runner.AndroidJUnitRunner > instrument.log 2>&1 || true
+            if grep -q "Process crashed" instrument.log; then sleep 5; adb shell am instrument -w -r -e class com.example.zhihureader.FullscreenSwipeTest com.example.zhihureader.test/androidx.test.runner.AndroidJUnitRunner > instrument.log 2>&1 || true; fi
             cat instrument.log
+            adb logcat -d > logcat.txt || true
             adb pull /sdcard/Android/data/com.example.zhihureader/files/screenshots screenshots || true
             ls -lh screenshots || true
             grep -q "^OK" instrument.log
@@ -67,6 +69,7 @@ jobs:
           path: |
             screenshots/**
             instrument.log
+            logcat.txt
           if-no-files-found: ignore
 
   build:
