@@ -1,24 +1,37 @@
 package com.example.zhihureader
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.View
 import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.GeneralLocation
+import androidx.test.espresso.action.CoordinatesProvider
 import androidx.test.espresso.action.GeneralSwipeAction
 import androidx.test.espresso.action.Press
 import androidx.test.espresso.action.Swipe
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import java.io.File
+import java.io.FileOutputStream
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
  * 模拟器真安装冒烟测试：加载本地长页面（不依赖知乎线上与登录态），
  * 自动上滑应进全屏（底部工具栏隐藏），下滑应退出（工具栏回来）。
+ *
+ * 每一步都截全屏图保存（CI 上传为产物可下载查看），并做像素验证：
+ * 测试页是纯绿色，全屏时屏幕最上/最下边缘应是页面绿色，
+ * 非全屏时边缘是状态栏/导航栏，不应是绿色。这能抓住
+ * 「状态标志对了但画面没真全屏」的问题。
  */
 @RunWith(AndroidJUnit4::class)
 class FullscreenSwipeTest {
@@ -28,37 +41,81 @@ class FullscreenSwipeTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             loadLongTestPage(scenario)
             assertEquals(View.VISIBLE, bottomBarVisibility(scenario))
+            SystemClock.sleep(500)
+            val before = captureScreenshot("01-before-swipe")
+            assertFalse("上滑前屏幕边缘不该是页面绿色（系统栏应在）", edgesArePageGreen(before))
 
-            // 手指从屏幕中间上滑到顶部：往下读，进全屏
-            onView(withId(R.id.webView)).perform(
-                GeneralSwipeAction(
-                    Swipe.FAST,
-                    GeneralLocation.CENTER,
-                    GeneralLocation.TOP_CENTER,
-                    Press.FINGER
-                )
-            )
+            // 手指上滑（避开屏幕边缘，避免触发系统栏临时唤出）：往下读，进全屏
+            swipe(fromYFraction = 0.7f, toYFraction = 0.3f)
             waitForBottomBar(scenario, View.GONE)
+            SystemClock.sleep(500)
+            val fullscreen = captureScreenshot("02-fullscreen")
+            assertTrue("全屏时屏幕上下边缘应是页面绿色", edgesArePageGreen(fullscreen))
 
-            // 手指从屏幕中间下滑到底部：往回看，退出全屏
-            onView(withId(R.id.webView)).perform(
-                GeneralSwipeAction(
-                    Swipe.FAST,
-                    GeneralLocation.CENTER,
-                    GeneralLocation.BOTTOM_CENTER,
-                    Press.FINGER
-                )
-            )
+            // 手指下滑：往回看，退出全屏
+            swipe(fromYFraction = 0.3f, toYFraction = 0.7f)
             waitForBottomBar(scenario, View.VISIBLE)
+            SystemClock.sleep(500)
+            val after = captureScreenshot("03-after-swipe-down")
+            assertFalse("下滑退出后屏幕边缘不该是页面绿色（系统栏应回来）", edgesArePageGreen(after))
         }
+    }
+
+    private fun swipe(fromYFraction: Float, toYFraction: Float) {
+        onView(withId(R.id.webView)).perform(
+            GeneralSwipeAction(
+                Swipe.FAST,
+                CoordinatesProvider { view ->
+                    floatArrayOf(view.width * 0.5f, view.height * fromYFraction)
+                },
+                CoordinatesProvider { view ->
+                    floatArrayOf(view.width * 0.5f, view.height * toYFraction)
+                },
+                Press.FINGER
+            )
+        )
+    }
+
+    /** 截全屏图（含系统栏）并保存，CI 会把截图目录上传为产物 */
+    private fun captureScreenshot(name: String): Bitmap {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val bitmap = instrumentation.uiAutomation.takeScreenshot()
+        assertNotNull("截图失败：$name", bitmap)
+
+        val outputDirPath = InstrumentationRegistry.getArguments()
+            .getString("additionalTestOutputDir")
+        val outputDir = if (outputDirPath != null) {
+            File(outputDirPath)
+        } else {
+            File(
+                instrumentation.targetContext.getExternalFilesDir(null),
+                "screenshots"
+            )
+        }
+        outputDir.mkdirs()
+        FileOutputStream(File(outputDir, "$name.png")).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        return bitmap
+    }
+
+    /** 屏幕最上和最下边缘中点是否都是测试页的绿色 */
+    private fun edgesArePageGreen(bitmap: Bitmap): Boolean {
+        val top = bitmap.getPixel(bitmap.width / 2, 8)
+        val bottom = bitmap.getPixel(bitmap.width / 2, bitmap.height - 9)
+        return isPageGreen(top) && isPageGreen(bottom)
+    }
+
+    private fun isPageGreen(pixel: Int): Boolean {
+        return Color.green(pixel) > 120 && Color.red(pixel) < 80 && Color.blue(pixel) < 80
     }
 
     private fun loadLongTestPage(scenario: ActivityScenario<MainActivity>) {
         val html = """
             <html><head><title>fullscreen-test</title>
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            </head><body>
-            <div style="height:8000px;font-size:24px">long page</div>
+            </head><body style="margin:0;background:#00aa00">
+            <div style="height:8000px;font-size:24px;background:#00aa00">long page</div>
             </body></html>
         """.trimIndent()
         scenario.onActivity { activity ->

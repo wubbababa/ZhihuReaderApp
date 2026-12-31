@@ -47,6 +47,17 @@ jobs:
           disable-animations: true
           script: gradle connectedDebugAndroidTest --stacktrace --no-daemon
 
+      # 测试截图与报告：失败时也能下载看当时画面
+      - name: Upload test screenshots and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-test-screenshots
+          path: |
+            app/build/outputs/androidTest-results/**
+            app/build/reports/androidTests/**
+          if-no-files-found: ignore
+
   build:
     needs: test
     runs-on: ubuntu-latest
