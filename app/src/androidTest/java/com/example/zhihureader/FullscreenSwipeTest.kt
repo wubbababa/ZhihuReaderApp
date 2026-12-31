@@ -3,15 +3,10 @@ package com.example.zhihureader
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.CoordinatesProvider
-import androidx.test.espresso.action.GeneralSwipeAction
-import androidx.test.espresso.action.Press
-import androidx.test.espresso.action.Swipe
-import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -48,7 +43,7 @@ class FullscreenSwipeTest {
             )
 
             // 手指上滑（避开屏幕边缘，避免触发系统栏临时唤出）：往下读，进全屏
-            swipe(fromYFraction = 0.7f, toYFraction = 0.3f)
+            swipe(scenario, fromYFraction = 0.7f, toYFraction = 0.3f)
             waitForBottomBar(scenario, View.GONE)
             SystemClock.sleep(500)
             assertTrue(
@@ -57,7 +52,7 @@ class FullscreenSwipeTest {
             )
 
             // 手指下滑：往回看，退出全屏
-            swipe(fromYFraction = 0.3f, toYFraction = 0.7f)
+            swipe(scenario, fromYFraction = 0.3f, toYFraction = 0.7f)
             waitForBottomBar(scenario, View.VISIBLE)
             SystemClock.sleep(500)
             assertFalse(
@@ -67,19 +62,43 @@ class FullscreenSwipeTest {
         }
     }
 
-    private fun swipe(fromYFraction: Float, toYFraction: Float) {
-        onView(withId(R.id.webView)).perform(
-            GeneralSwipeAction(
-                Swipe.FAST,
-                CoordinatesProvider { view ->
-                    floatArrayOf(view.width * 0.5f, view.height * fromYFraction)
-                },
-                CoordinatesProvider { view ->
-                    floatArrayOf(view.width * 0.5f, view.height * toYFraction)
-                },
-                Press.FINGER
+    /**
+     * 用系统输入注入真实滑动。不用 Espresso：沉浸式全屏后窗口失去焦点，
+     * Espresso 会等焦点等到超时，滑不下去。
+     */
+    private fun swipe(
+        scenario: ActivityScenario<MainActivity>,
+        fromYFraction: Float,
+        toYFraction: Float
+    ) {
+        var width = 0
+        var height = 0
+        scenario.onActivity { activity ->
+            width = activity.window.decorView.width
+            height = activity.window.decorView.height
+        }
+        val x = width * 0.5f
+        val fromY = height * fromYFraction
+        val toY = height * toYFraction
+        val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val downTime = SystemClock.uptimeMillis()
+
+        fun inject(action: Int, y: Float) {
+            val event = MotionEvent.obtain(
+                downTime, SystemClock.uptimeMillis(), action, x, y, 0
             )
-        )
+            uiAutomation.injectInputEvent(event, true)
+            event.recycle()
+        }
+
+        inject(MotionEvent.ACTION_DOWN, fromY)
+        val steps = 20
+        for (i in 1..steps) {
+            val y = fromY + (toY - fromY) * i / steps
+            inject(MotionEvent.ACTION_MOVE, y)
+            SystemClock.sleep(16)
+        }
+        inject(MotionEvent.ACTION_UP, toY)
     }
 
     /**
