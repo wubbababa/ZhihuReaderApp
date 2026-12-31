@@ -42,22 +42,28 @@ class FullscreenSwipeTest {
             loadLongTestPage(scenario)
             assertEquals(View.VISIBLE, bottomBarVisibility(scenario))
             SystemClock.sleep(500)
-            val before = captureScreenshot("01-before-swipe")
-            assertFalse("上滑前屏幕边缘不该是页面绿色（系统栏应在）", edgesArePageGreen(before))
+            assertFalse(
+                "上滑前屏幕边缘不该是页面绿色（系统栏应在）",
+                captureScreenshotAndCheckEdges("01-before-swipe")
+            )
 
             // 手指上滑（避开屏幕边缘，避免触发系统栏临时唤出）：往下读，进全屏
             swipe(fromYFraction = 0.7f, toYFraction = 0.3f)
             waitForBottomBar(scenario, View.GONE)
             SystemClock.sleep(500)
-            val fullscreen = captureScreenshot("02-fullscreen")
-            assertTrue("全屏时屏幕上下边缘应是页面绿色", edgesArePageGreen(fullscreen))
+            assertTrue(
+                "全屏时屏幕上下边缘应是页面绿色",
+                captureScreenshotAndCheckEdges("02-fullscreen")
+            )
 
             // 手指下滑：往回看，退出全屏
             swipe(fromYFraction = 0.3f, toYFraction = 0.7f)
             waitForBottomBar(scenario, View.VISIBLE)
             SystemClock.sleep(500)
-            val after = captureScreenshot("03-after-swipe-down")
-            assertFalse("下滑退出后屏幕边缘不该是页面绿色（系统栏应回来）", edgesArePageGreen(after))
+            assertFalse(
+                "下滑退出后屏幕边缘不该是页面绿色（系统栏应回来）",
+                captureScreenshotAndCheckEdges("03-after-swipe-down")
+            )
         }
     }
 
@@ -76,11 +82,15 @@ class FullscreenSwipeTest {
         )
     }
 
-    /** 截全屏图（含系统栏）并保存，CI 会把截图目录上传为产物 */
-    private fun captureScreenshot(name: String): Bitmap {
+    /**
+     * 截全屏图（含系统栏）、保存缩小版供 CI 上传查看，并返回边缘像素检查结果。
+     * 原图检查完立即回收，避免几张大图同时占内存把模拟器进程挤死。
+     */
+    private fun captureScreenshotAndCheckEdges(name: String): Boolean {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val bitmap = instrumentation.uiAutomation.takeScreenshot()
         assertNotNull("截图失败：$name", bitmap)
+        val edgesGreen = edgesArePageGreen(bitmap)
 
         val outputDirPath = InstrumentationRegistry.getArguments()
             .getString("additionalTestOutputDir")
@@ -93,10 +103,15 @@ class FullscreenSwipeTest {
             )
         }
         outputDir.mkdirs()
+        val scaled = Bitmap.createScaledBitmap(
+            bitmap, bitmap.width / 2, bitmap.height / 2, true
+        )
         FileOutputStream(File(outputDir, "$name.png")).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
-        return bitmap
+        scaled.recycle()
+        bitmap.recycle()
+        return edgesGreen
     }
 
     /** 屏幕最上和最下边缘中点是否都是测试页的绿色 */

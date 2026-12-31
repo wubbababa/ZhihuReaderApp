@@ -41,10 +41,11 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: google_apis
+          target: default
           arch: x86_64
           profile: Nexus 6
           disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 2
           script: gradle connectedDebugAndroidTest --stacktrace --no-daemon
 
       # 测试截图与报告：失败时也能下载看当时画面
