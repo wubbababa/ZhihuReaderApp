@@ -10,7 +10,45 @@ permissions:
   contents: write
 
 jobs:
+  # 第一关：单元测试 + 模拟器真安装滑动测试，不过关不发包
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Unit tests
+        run: gradle testDebugUnitTest --stacktrace --no-daemon
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulator swipe test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: Nexus 6
+          disable-animations: true
+          script: gradle connectedDebugAndroidTest --stacktrace --no-daemon
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -53,21 +91,40 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleDebug --stacktrace --no-daemon
 
-      - name: List APKs
-        run: ls -lh app/build/outputs/apk/debug/ || true
+      # 改名 + 核验成品包本身：包名、版本号、签名指纹对不上就拦下不发
+      - name: Rename and verify APK
+        run: |
+          set -e
+          VERSION=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -n1 | cut -d'"' -f2)
+          VERSION_CODE=$(grep -o 'versionCode = [0-9]*' app/build.gradle.kts | head -n1 | grep -o '[0-9]*')
+          APK="zhihu-pc-reader-v${VERSION}.apk"
+          cp app/build/outputs/apk/debug/*.apk "$APK"
+          ls -lh "$APK"
+
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          BADGING=$("$BUILD_TOOLS/aapt2" dump badging "$APK" | head -n1)
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "name='com.example.zhihureader'"
+          echo "$BADGING" | grep -q "versionCode='${VERSION_CODE}'"
+          echo "$BADGING" | grep -q "versionName='${VERSION}'"
+
+          CERTS=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK")
+          echo "$CERTS"
+          echo "$CERTS" | grep -qi "SHA-256 digest: 0aca8106f3581d4f31a6f2cd19dbb5a90664fb84042a9b93d2c814740093614c"
+          echo "APK verified: $APK"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZhihuReaderApp-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: zhihu-pc-reader-apk
+          path: zhihu-pc-reader-v*.apk
 
       - name: Create / update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
+          APK=$(ls zhihu-pc-reader-v*.apk | head -n 1)
           echo "APK=$APK"
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF#refs/tags/}"
@@ -77,8 +134,9 @@ jobs:
           fi
           echo "TAG=$TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete-asset "$TAG" "app-debug.apk" -y || true
             gh release delete-asset "$TAG" "app-release-unsigned.apk" -y || true
             gh release upload "$TAG" "$APK" --clobber
           else
-            gh release create "$TAG" "$APK" --title "$TAG" --notes "ZhihuReaderApp $TAG - 自动编译的 debug APK，可直接安装"
+            gh release create "$TAG" "$APK" --title "$TAG" --notes "知乎PC阅读版 $TAG：上滑进入全屏、下滑退出；单元测试与模拟器滑动测试通过后自动发布，可覆盖安装旧版。"
           fi

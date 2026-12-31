@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -14,12 +15,18 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.zhihureader.databinding.ActivityMainBinding
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private var optimizeLayout = true
+
+    private lateinit var fullscreenController: FullscreenScrollController
+    private var lastTouchX = 0f
+    private var lastTouchY = 0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,6 +35,7 @@ class MainActivity : AppCompatActivity() {
 
         setupWebView()
         setupControls()
+        setupFullscreenScroll()
         setupBackNavigation()
 
         if (savedInstanceState == null) {
@@ -147,6 +155,95 @@ class MainActivity : AppCompatActivity() {
                 injectOptimization()
                 binding.webView.reload()
             }
+        }
+    }
+
+    /**
+     * 上滑（往下读）进入全屏：隐藏状态栏、系统导航栏和底部工具栏；
+     * 下滑（往回看）或回到页面顶部退出全屏，工具栏回来。
+     * 全屏时从屏幕边缘滑动可临时唤出系统栏。
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupFullscreenScroll() {
+        val thresholdPx = (56 * resources.displayMetrics.density).toInt()
+        fullscreenController = FullscreenScrollController(thresholdPx) { fullscreen ->
+            applyFullscreen(fullscreen)
+        }
+
+        binding.webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            fullscreenController.onContentScrolled(scrollY - oldScrollY, scrollY)
+        }
+
+        // 内层容器滚动时 WebView 的 scrollY 不变，用手指位移兜底。
+        // 只观察不消费事件，页面滚动和点击不受影响。
+        binding.webView.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    lastTouchX = event.x
+                    lastTouchY = event.y
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (event.pointerCount == 1) {
+                        val dx = event.x - lastTouchX
+                        val dy = event.y - lastTouchY
+                        if (kotlin.math.abs(dy) >= kotlin.math.abs(dx)) {
+                            fullscreenController.onFingerMoved(dy.toInt())
+                        }
+                    }
+                    lastTouchX = event.x
+                    lastTouchY = event.y
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    fullscreenController.onFingerUp()
+                }
+            }
+            false
+        }
+    }
+
+    private fun applyFullscreen(fullscreen: Boolean) {
+        val insetsController = WindowInsetsControllerCompat(window, binding.root)
+        insetsController.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (fullscreen) {
+            insetsController.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            insetsController.show(WindowInsetsCompat.Type.systemBars())
+        }
+
+        val bar = binding.bottomContainer
+        val barHeight = if (bar.height > 0) {
+            bar.height.toFloat()
+        } else {
+            49 * resources.displayMetrics.density
+        }
+        bar.animate().cancel()
+        if (fullscreen) {
+            bar.animate()
+                .translationY(barHeight)
+                .setDuration(180)
+                .withEndAction {
+                    if (fullscreenController.isFullscreen) {
+                        bar.visibility = View.GONE
+                    }
+                }
+                .start()
+        } else {
+            bar.visibility = View.VISIBLE
+            bar.translationY = barHeight
+            bar.animate()
+                .translationY(0f)
+                .setDuration(180)
+                .start()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // 弹窗、临时唤出的系统栏等会把全屏顶掉，拿回焦点时重新隐藏
+        if (hasFocus && ::fullscreenController.isInitialized && fullscreenController.isFullscreen) {
+            WindowInsetsControllerCompat(window, binding.root)
+                .hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 

@@ -26,6 +26,12 @@
 
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
+    <LinearLayout
+        android:id="@+id/bottomContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
@@ -92,6 +98,8 @@
             android:paddingHorizontal="10dp"
             android:text="@string/action_optimize_on"
             android:textSize="12sp" />
+
+    </LinearLayout>
 
     </LinearLayout>
 
