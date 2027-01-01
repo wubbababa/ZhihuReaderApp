@@ -68,10 +68,16 @@ class FullscreenSwipeTest {
             // 手指下滑：往回看，退出全屏
             swipe(scenario, fromYFraction = 0.3f, toYFraction = 0.7f)
             waitForBottomBar(scenario, View.VISIBLE)
-            SystemClock.sleep(500)
+            // 系统栏恢复动画在模拟器上可能慢，等边缘不再是页面绿色
+            var edgesStillGreen = true
+            for (attempt in 1..6) {
+                SystemClock.sleep(500)
+                edgesStillGreen = captureScreenshotAndCheckEdges("03-after-swipe-down")
+                if (!edgesStillGreen) break
+            }
             assertFalse(
                 "下滑退出后屏幕边缘不该是页面绿色（系统栏应回来）",
-                captureScreenshotAndCheckEdges("03-after-swipe-down")
+                edgesStillGreen
             )
             assertTrue("退出全屏后知乎顶栏应恢复", headerHeight(scenario) > 0)
         }
