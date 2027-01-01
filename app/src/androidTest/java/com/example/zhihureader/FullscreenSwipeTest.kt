@@ -41,6 +41,7 @@ class FullscreenSwipeTest {
             assertEquals(View.VISIBLE, bottomBarVisibility(scenario))
             assertActionBarHorizontal(scenario)
             assertTrue("非全屏时根布局顶部应留状态栏高度", rootPaddingTop(scenario) > 0)
+            assertTrue("非全屏时知乎顶栏应可见", headerHeight(scenario) > 0)
             SystemClock.sleep(500)
             assertFalse(
                 "上滑前屏幕边缘不该是页面绿色（系统栏应在）",
@@ -62,6 +63,7 @@ class FullscreenSwipeTest {
             }
             assertTrue("全屏时屏幕上下边缘应是页面绿色", edgesGreen)
             assertEquals("全屏时根布局顶部不应留黑条", 0, rootPaddingTop(scenario))
+            assertEquals("全屏时知乎顶栏应隐藏", 0, headerHeight(scenario))
 
             // 手指下滑：往回看，退出全屏
             swipe(scenario, fromYFraction = 0.3f, toYFraction = 0.7f)
@@ -71,6 +73,7 @@ class FullscreenSwipeTest {
                 "下滑退出后屏幕边缘不该是页面绿色（系统栏应回来）",
                 captureScreenshotAndCheckEdges("03-after-swipe-down")
             )
+            assertTrue("退出全屏后知乎顶栏应恢复", headerHeight(scenario) > 0)
         }
     }
 
@@ -185,6 +188,7 @@ class FullscreenSwipeTest {
             <html><head><title>fullscreen-test</title>
             <meta name="viewport" content="width=device-width, initial-scale=1">
             </head><body style="margin:0;background:#00aa00">
+            <header class="AppHeader-xyz" style="height:50px;background:#ffffff">关注 推荐 热榜</header>
             <div class="fake-card">
               <div class="RichContent-cover-xyz" style="float:left;width:45%;height:80px;background:#0000aa"></div>
               <p>card text</p>
@@ -253,6 +257,14 @@ class FullscreenSwipeTest {
         }
         assertTrue("JS 执行超时", latch.await(5, TimeUnit.SECONDS))
         return ref.get()
+    }
+
+    private fun headerHeight(scenario: ActivityScenario<MainActivity>): Int {
+        val result = evalJs(
+            scenario,
+            "document.querySelector('header').offsetHeight"
+        )
+        return result.toIntOrNull() ?: -1
     }
 
     private fun rootPaddingTop(scenario: ActivityScenario<MainActivity>): Int {

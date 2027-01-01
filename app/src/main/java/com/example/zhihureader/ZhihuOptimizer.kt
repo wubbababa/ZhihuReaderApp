@@ -504,6 +504,17 @@ object ZhihuOptimizer {
                 font-size: 16px !important;
                 line-height: 1.65 !important;
             }
+            /* v1.6：左侧图标栏隐藏；底部工具栏改悬浮后，
+               页面底部留出工具栏高度避免末尾内容被挡 */
+            [class*="SideNav"],
+            [class*="sideNav"],
+            [class*="LeftSide"],
+            [class*="leftSide"] {
+                display: none !important;
+            }
+            body {
+                padding-bottom: 56px !important;
+            }
         """.trimIndent().replace("\n", " ").replace("'", "\\'")
 
         return """
@@ -538,6 +549,49 @@ object ZhihuOptimizer {
                     }
                 }
 
+                // 全屏时隐藏知乎顶栏（知乎 logo + 关注/推荐/热榜），
+                // 退出恢复。原生侧进出全屏时调用 __zhihuSetFullscreen，
+                // SPA 重渲染后 fixLayout 按状态补隐藏。
+                function applyHeaderVisibility() {
+                    var header = document.querySelector(
+                        'header, .AppHeader, [class*="AppHeader"]');
+                    if (!header) return;
+                    if (window.__zhihuFullscreen) {
+                        header.__zhihuHiddenByFs = true;
+                        setImp(header, 'display', 'none');
+                    } else if (header.__zhihuHiddenByFs) {
+                        header.__zhihuHiddenByFs = false;
+                        header.style.removeProperty('display');
+                    }
+                }
+                window.__zhihuSetFullscreen = function(fs) {
+                    window.__zhihuFullscreen = !!fs;
+                    applyHeaderVisibility();
+                };
+
+                // 左侧图标栏（真机截图）：类名未知，按形态识别——
+                // 贴左边缘、窄而高的固定/绝对定位容器
+                function hideLeftRail() {
+                    var candidates = document.querySelectorAll('div, aside, nav');
+                    for (var i = 0; i < candidates.length; i++) {
+                        var el = candidates[i];
+                        if (el.__zhihuRailChecked) continue;
+                        var rect = el.getBoundingClientRect();
+                        if (rect.width === 0) continue;
+                        el.__zhihuRailChecked = true;
+                        if (rect.width < 40 || rect.width > 100 ||
+                            rect.height < 250 || rect.left > 2 || rect.top < 40) {
+                            continue;
+                        }
+                        var pos = window.getComputedStyle(el).position;
+                        if (pos !== 'fixed' && pos !== 'absolute' &&
+                            pos !== 'sticky') {
+                            continue;
+                        }
+                        setImp(el, 'display', 'none');
+                    }
+                }
+
                 function fixLayout() {
                     if (!document.body) return;
                     setImp(document.documentElement, 'overflow-x', 'hidden');
@@ -553,6 +607,8 @@ object ZhihuOptimizer {
                     for (var i = 0; i < sidebars.length; i++) {
                         setImp(sidebars[i], 'display', 'none');
                     }
+                    hideLeftRail();
+                    applyHeaderVisibility();
 
                     var mains = document.querySelectorAll(
                         '.Topstory-mainColumn, .Question-mainColumn, ' +

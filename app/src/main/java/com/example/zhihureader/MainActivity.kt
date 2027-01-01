@@ -69,6 +69,8 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
+        // 与知乎页面同为白色，窗口尺寸变化时不露黑底闪烁
+        binding.webView.setBackgroundColor(Color.WHITE)
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(binding.webView, true)
@@ -245,7 +247,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFullscreen(fullscreen: Boolean) {
+        // 所有变化同帧完成、不用动画：此前工具栏下滑动画 + 系统栏隐藏 +
+        // padding 变化分几帧发生，进全屏会闪一下（真机反馈）。
+        // 工具栏已改悬浮，显隐不再改变 WebView 高度。
+        binding.webView.evaluateJavascript(
+            "window.__zhihuSetFullscreen && window.__zhihuSetFullscreen($fullscreen)",
+            null
+        )
         applyInsetsPadding()
+        binding.bottomContainer.visibility =
+            if (fullscreen) View.GONE else View.VISIBLE
         val insetsController = WindowInsetsControllerCompat(window, binding.root)
         insetsController.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -253,32 +264,6 @@ class MainActivity : AppCompatActivity() {
             insetsController.hide(WindowInsetsCompat.Type.systemBars())
         } else {
             insetsController.show(WindowInsetsCompat.Type.systemBars())
-        }
-
-        val bar = binding.bottomContainer
-        val barHeight = if (bar.height > 0) {
-            bar.height.toFloat()
-        } else {
-            49 * resources.displayMetrics.density
-        }
-        bar.animate().cancel()
-        if (fullscreen) {
-            bar.animate()
-                .translationY(barHeight)
-                .setDuration(180)
-                .withEndAction {
-                    if (fullscreenController.isFullscreen) {
-                        bar.visibility = View.GONE
-                    }
-                }
-                .start()
-        } else {
-            bar.visibility = View.VISIBLE
-            bar.translationY = barHeight
-            bar.animate()
-                .translationY(0f)
-                .setDuration(180)
-                .start()
         }
     }
 
@@ -307,6 +292,13 @@ class MainActivity : AppCompatActivity() {
     private fun injectOptimization() {
         val script = ZhihuOptimizer.getInjectionScript(optimizeLayout)
         binding.webView.evaluateJavascript(script, null)
+        // 新页面注入后恢复全屏状态（顶栏隐藏），否则跳页顶栏会回来
+        if (::fullscreenController.isInitialized && fullscreenController.isFullscreen) {
+            binding.webView.evaluateJavascript(
+                "window.__zhihuSetFullscreen && window.__zhihuSetFullscreen(true)",
+                null
+            )
+        }
     }
 
     private fun updateNavButtons() {
