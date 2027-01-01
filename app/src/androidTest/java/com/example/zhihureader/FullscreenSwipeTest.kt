@@ -16,6 +16,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -36,6 +39,8 @@ class FullscreenSwipeTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             loadLongTestPage(scenario)
             assertEquals(View.VISIBLE, bottomBarVisibility(scenario))
+            assertActionBarHorizontal(scenario)
+            assertTrue("非全屏时根布局顶部应留状态栏高度", rootPaddingTop(scenario) > 0)
             SystemClock.sleep(500)
             assertFalse(
                 "上滑前屏幕边缘不该是页面绿色（系统栏应在）",
@@ -56,6 +61,7 @@ class FullscreenSwipeTest {
                 SystemClock.sleep(1000)
             }
             assertTrue("全屏时屏幕上下边缘应是页面绿色", edgesGreen)
+            assertEquals("全屏时根布局顶部不应留黑条", 0, rootPaddingTop(scenario))
 
             // 手指下滑：往回看，退出全屏
             swipe(scenario, fromYFraction = 0.3f, toYFraction = 0.7f)
@@ -179,6 +185,16 @@ class FullscreenSwipeTest {
             <html><head><title>fullscreen-test</title>
             <meta name="viewport" content="width=device-width, initial-scale=1">
             </head><body style="margin:0;background:#00aa00">
+            <div class="fake-card">
+              <div class="RichContent-cover-xyz" style="float:left;width:45%;height:80px;background:#0000aa"></div>
+              <p>card text</p>
+              <div class="x-actions-abc" style="display:flex;flex-direction:column;align-items:center">
+                <span><button>赞同 101</button><button>▼</button></span>
+                <button>5 条评论</button>
+                <button>收藏 103</button>
+                <button>分享</button>
+              </div>
+            </div>
             <div style="height:8000px;font-size:24px;background:#00aa00">long page</div>
             </body></html>
         """.trimIndent()
@@ -197,6 +213,55 @@ class FullscreenSwipeTest {
             SystemClock.sleep(100)
         }
         fail("本地测试页面 10 秒内没有加载完成")
+    }
+
+    /**
+     * 仿真机截图的操作栏结构（未知类名、竖排居中）应被注入脚本
+     * 通用识别并改成单行横排；封面图应整行宽、不再左浮动挤压正文。
+     */
+    private fun assertActionBarHorizontal(scenario: ActivityScenario<MainActivity>) {
+        SystemClock.sleep(800)
+        val result = evalJs(
+            scenario,
+            "(function(){var bar=document.querySelector('.x-actions-abc');" +
+                "var tops=[];for(var i=0;i<bar.children.length;i++)" +
+                "{tops.push(bar.children[i].offsetTop);}" +
+                "var cover=document.querySelector('.RichContent-cover-xyz');" +
+                "return tops.join(',')+'|'+cover.offsetWidth+'|'+bar.offsetWidth;})()"
+        ).trim('"')
+        val parts = result.split("|")
+        val tops = parts[0].split(",").map { it.toInt() }
+        assertTrue(
+            "操作栏应单行横排，各子项 offsetTop 应一致，实际 $result",
+            tops.max() - tops.min() <= 2
+        )
+        assertTrue(
+            "封面图应整行宽，实际 $result",
+            parts[1].toInt() >= parts[2].toInt() - 2
+        )
+    }
+
+    private fun evalJs(scenario: ActivityScenario<MainActivity>, script: String): String {
+        val latch = CountDownLatch(1)
+        val ref = AtomicReference<String>("")
+        scenario.onActivity { activity ->
+            activity.findViewById<WebView>(R.id.webView)
+                .evaluateJavascript(script) { value ->
+                    ref.set(value ?: "")
+                    latch.countDown()
+                }
+        }
+        assertTrue("JS 执行超时", latch.await(5, TimeUnit.SECONDS))
+        return ref.get()
+    }
+
+    private fun rootPaddingTop(scenario: ActivityScenario<MainActivity>): Int {
+        var padding = -1
+        scenario.onActivity { activity ->
+            val webView = activity.findViewById<WebView>(R.id.webView)
+            padding = (webView.parent.parent as View).paddingTop
+        }
+        return padding
     }
 
     private fun bottomBarVisibility(scenario: ActivityScenario<MainActivity>): Int {

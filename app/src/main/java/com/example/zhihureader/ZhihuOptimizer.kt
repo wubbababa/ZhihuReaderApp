@@ -460,6 +460,50 @@ object ZhihuOptimizer {
                 margin-left: 0 !important;
                 max-width: 100% !important;
             }
+            /* ---- v1.5：真机截图定位 ----
+               1) 操作栏仍逐个竖排居中：类名选择器没命中新版结构，
+                  JS 改按「赞同」按钮文本通用识别操作栏并强制单行横排；
+                  CSS 这里先把已知类名也改成单行横滑，不再换行竖排。
+               2) 封面图左浮动把正文挤成窄列：封面改整行在上、正文在下。
+               3) 卡片标题/正文字号过大：补 ContentItem-title 等选择器。 */
+            [class*="ContentItem-actions"],
+            [class*="RichContent-actions"],
+            [class*="AnswerItem-actions"] {
+                flex-wrap: nowrap !important;
+                overflow-x: auto !important;
+                scrollbar-width: none !important;
+            }
+            [class*="RichContent-cover"],
+            .RichContent-cover {
+                float: none !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                height: auto !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+                margin-bottom: 8px !important;
+            }
+            [class*="RichContent-cover"] img,
+            .RichContent-cover img {
+                width: 100% !important;
+                height: auto !important;
+                max-height: 240px !important;
+                object-fit: cover !important;
+            }
+            [class*="RichContent-inner"] {
+                display: block !important;
+            }
+            .ContentItem-title,
+            [class*="ContentItem-title"],
+            .TopstoryItem h2,
+            .Card h2 {
+                font-size: 19px !important;
+                line-height: 1.45 !important;
+            }
+            [class*="RichContent"] {
+                font-size: 16px !important;
+                line-height: 1.65 !important;
+            }
         """.trimIndent().replace("\n", " ").replace("'", "\\'")
 
         return """
@@ -530,7 +574,8 @@ object ZhihuOptimizer {
                         var bar = actionBars[k];
                         setImp(bar, 'display', 'flex');
                         setImp(bar, 'flex-direction', 'row');
-                        setImp(bar, 'flex-wrap', 'wrap');
+                        setImp(bar, 'flex-wrap', 'nowrap');
+                        setImp(bar, 'overflow-x', 'auto');
                         setImp(bar, 'justify-content', 'flex-start');
                         setImp(bar, 'align-items', 'center');
                         setImp(bar, 'width', '100%');
@@ -543,6 +588,56 @@ object ZhihuOptimizer {
                             setImp(bar.children[m], 'margin-right', '12px');
                             setImp(bar.children[m], 'flex', '0 0 auto');
                             setImp(bar.children[m], 'float', 'none');
+                        }
+                    }
+
+                    // 操作栏通用识别：新版知乎类名可能已变，类名选择器
+                    // 命不中时操作栏会逐个竖排居中（真机截图）。
+                    // 按「赞同」按钮文本找它所在的最小操作栏容器，
+                    // 强制单行横排、横向可滑。
+                    var allButtons = document.querySelectorAll('button');
+                    for (var b = 0; b < allButtons.length; b++) {
+                        var btnText = (allButtons[b].textContent || '').trim();
+                        if (btnText.indexOf('赞同') !== 0) continue;
+                        var node = allButtons[b].parentElement;
+                        var bar2 = null;
+                        for (var depth = 0; depth < 6 && node; depth++) {
+                            var nodeText = node.textContent || '';
+                            if (node.children.length >= 3 &&
+                                nodeText.indexOf('评论') >= 0 &&
+                                (nodeText.indexOf('收藏') >= 0 ||
+                                 nodeText.indexOf('分享') >= 0) &&
+                                node.getBoundingClientRect().height < 300) {
+                                bar2 = node;
+                                break;
+                            }
+                            node = node.parentElement;
+                        }
+                        if (!bar2) continue;
+                        if (bar2.__zhihuBarFixed &&
+                            bar2.style.getPropertyValue('flex-direction') === 'row') {
+                            continue;
+                        }
+                        bar2.__zhihuBarFixed = true;
+                        setImp(bar2, 'display', 'flex');
+                        setImp(bar2, 'flex-direction', 'row');
+                        setImp(bar2, 'flex-wrap', 'nowrap');
+                        setImp(bar2, 'overflow-x', 'auto');
+                        setImp(bar2, 'justify-content', 'flex-start');
+                        setImp(bar2, 'align-items', 'center');
+                        setImp(bar2, 'width', '100%');
+                        setImp(bar2, 'max-width', '100%');
+                        for (var c = 0; c < bar2.children.length; c++) {
+                            setImp(bar2.children[c], 'flex', '0 0 auto');
+                            setImp(bar2.children[c], 'margin-left', '0');
+                            setImp(bar2.children[c], 'margin-right', '6px');
+                            setImp(bar2.children[c], 'float', 'none');
+                            setImp(bar2.children[c], 'width', 'auto');
+                        }
+                        var innerBtns = bar2.querySelectorAll('button');
+                        for (var d = 0; d < innerBtns.length; d++) {
+                            setImp(innerBtns[d], 'white-space', 'nowrap');
+                            setImp(innerBtns[d], 'flex', '0 0 auto');
                         }
                     }
 

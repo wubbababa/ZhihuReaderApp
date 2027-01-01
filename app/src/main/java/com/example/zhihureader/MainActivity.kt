@@ -3,10 +3,13 @@ package com.example.zhihureader
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -15,6 +18,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.zhihureader.databinding.ActivityMainBinding
@@ -28,10 +33,27 @@ class MainActivity : AppCompatActivity() {
     private var lastTouchX = 0f
     private var lastTouchY = 0f
 
+    // 最近一次系统栏/键盘 insets，全屏切换时按状态重新算根布局 padding
+    private var lastSystemInsets = androidx.core.graphics.Insets.NONE
+    private var lastImeBottom = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 窗口延伸到挖孔/状态栏区域：否则全屏隐藏状态栏后，
+        // 顶部会留一条黑条（真机截图定位，模拟器无挖孔测不出来）
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setupWindowInsets()
 
         setupWebView()
         setupControls()
@@ -201,7 +223,29 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupWindowInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            lastSystemInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            lastImeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            applyInsetsPadding()
+            insets
+        }
+    }
+
+    private fun applyInsetsPadding() {
+        val fullscreen = ::fullscreenController.isInitialized &&
+            fullscreenController.isFullscreen
+        binding.root.setPadding(
+            lastSystemInsets.left,
+            if (fullscreen) 0 else lastSystemInsets.top,
+            lastSystemInsets.right,
+            // 键盘弹起时底部留键盘高度，全屏写评论也不能被挡住
+            maxOf(lastImeBottom, if (fullscreen) 0 else lastSystemInsets.bottom)
+        )
+    }
+
     private fun applyFullscreen(fullscreen: Boolean) {
+        applyInsetsPadding()
         val insetsController = WindowInsetsControllerCompat(window, binding.root)
         insetsController.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
